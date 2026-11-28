@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call Center English Simulator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>📞 Call Center English Simulator</h1>
+  <p>Practice customer service calls in English. Use Chrome or Edge for voice.</p>
+</header>
+
+<main>
+  <!-- SETUP -->
+  <section id="setup" class="card">
+    <h2>New call</h2>
+
+    <label>Scenario
+      <select id="scenario"></select>
+    </label>
+
+    <label>Level
+      <select id="level">
+        <option value="B1">B1 – slow, simple words</option>
+        <option value="B2" selected>B2 – normal speed</option>
+        <option value="C1">C1 – fast, idioms, impatient</option>
+      </select>
+    </label>
+
+    <label>Mode
+      <select id="mode">
+        <option value="script">Scripted (works offline, no key)</option>
+        <option value="ai">AI customer (improvises, needs API key)</option>
+      </select>
+    </label>
+
+    <div id="aiBox" class="hidden">
+      <label>Anthropic API key
+        <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
+      </label>
+      <label>Model
+        <input type="text" id="model" value="claude-haiku-5-5">
+      </label>
+      <small>The key is saved only in this browser (localStorage) and sent only to api.anthropic.com. Never publish it in the code.</small>
+    </div>
+
+    <label>Your name (as agent)
+      <input type="text" id="agentName" value="Jheriel">
+    </label>
+
+    <button id="startBtn" class="primary">Start call</button>
+  </section>
+
+  <!-- CALL -->
+  <section id="call" class="card hidden">
+    <div class="topbar">
+      <div><strong id="callTitle"></strong><br><small id="callMeta"></small></div>
+      <div id="timer">00:00</div>
+    </div>
+
+    <div id="chat" aria-live="polite"></div>
+
+    <div class="inputRow">
+      <button id="micBtn" title="Speak (click to start/stop)">🎤</button>
+      <input type="text" id="msgInput" placeholder="Type or press the mic and speak..." autocomplete="off">
+      <button id="sendBtn" class="primary">Send</button>
+    </div>
+    <div class="row">
+      <button id="holdBtn">⏸ Place on hold</button>
+      <button id="repeatBtn">🔁 Repeat that</button>
+      <label class="inline"><input type="checkbox" id="voiceOn" checked> Customer voice</label>
+      <button id="endBtn" class="danger">End call</button>
+    </div>
+    <small id="status"></small>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="results" class="card hidden">
+    <h2>Call feedback</h2>
+    <div id="feedback"></div>
+    <button id="againBtn" class="primary">New call</button>
+  </section>
+</main>
+
+<script src="scenarios.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
