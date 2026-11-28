@@ -13,8 +13,23 @@
     o.value = s.id; o.textContent = s.title;
     $("scenario").appendChild(o);
   });
-  $("apiKey").value = localStorage.getItem("ccs_key") || "";
-  $("model").value = localStorage.getItem("ccs_model") || $("model").value;
+  const PROVIDERS = {
+    gemini: { label: "Gemini API key", model: "gemini-2.5-flash",
+      help: "Get a free key at aistudio.google.com/apikey. It is saved only in this browser and sent only to Google." },
+    anthropic: { label: "Anthropic API key", model: "claude-haiku-5-5",
+      help: "Create a key at console.anthropic.com (paid, per use). It is saved only in this browser and sent only to Anthropic." }
+  };
+  const lsGet = (k, d) => localStorage.getItem(k) || d;
+  function loadProvider() {
+    const p = $("provider").value, P = PROVIDERS[p];
+    $("keyLabel").textContent = P.label;
+    $("apiKey").value = lsGet("ccs_key_" + p, "");
+    $("model").value = lsGet("ccs_model_" + p, P.model);
+    $("keyHelp").textContent = P.help + " Never put the key in the code or on GitHub.";
+  }
+  $("provider").value = lsGet("ccs_provider", "gemini");
+  $("provider").addEventListener("change", loadProvider);
+  loadProvider();
   $("agentName").value = localStorage.getItem("ccs_agent") || $("agentName").value;
   $("mode").addEventListener("change", () =>
     $("aiBox").classList.toggle("hidden", $("mode").value !== "ai"));
@@ -88,9 +103,11 @@
     localStorage.setItem("ccs_agent", agent);
     const mode = $("mode").value;
     if (mode === "ai") {
-      if (!$("apiKey").value.trim()) { alert("Paste your Anthropic API key or use Scripted mode."); return; }
-      localStorage.setItem("ccs_key", $("apiKey").value.trim());
-      localStorage.setItem("ccs_model", $("model").value.trim());
+      if (!$("apiKey").value.trim()) { alert("Paste your API key or use Scripted mode."); return; }
+      const p = $("provider").value;
+      localStorage.setItem("ccs_provider", p);
+      localStorage.setItem("ccs_key_" + p, $("apiKey").value.trim());
+      localStorage.setItem("ccs_model_" + p, $("model").value.trim());
     }
     state = { sc, agent, mode, level: $("level").value, step: 0, transcript: [], messages: [], lastCustomer: "", seconds: 0, over: false };
     $("chat").innerHTML = "";
@@ -138,7 +155,7 @@
     state.messages.push({ role: "user", content: text });
     setStatus("Customer is thinking...");
     try {
-      const reply = await askClaude(buildCustomerSystem(), state.messages, 300);
+      const reply = await askAI(buildCustomerSystem(), state.messages, 300);
       state.messages.push({ role: "assistant", content: reply });
       const ended = reply.includes("[END_CALL]");
       const clean = reply.replace("[END_CALL]", "").trim();
@@ -169,25 +186,44 @@ Rules:
 - When the issue is resolved and the agent has closed the call, say goodbye and add the token [END_CALL] at the end.`;
   }
 
-  async function askClaude(system, messages, maxTokens) {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": localStorage.getItem("ccs_key"),
-        "anthropic-version": "2023-06-01",
-        "anthropic-dangerous-direct-browser-access": "true"
-      },
-      body: JSON.stringify({
-        model: localStorage.getItem("ccs_model") || "claude-haiku-5-5",
-        max_tokens: maxTokens, system, messages
-      })
-    });
+  async function askAI(system, messages, maxTokens) {
+    const p = localStorage.getItem("ccs_provider") || "gemini";
+    const key = localStorage.getItem("ccs_key_" + p);
+    const model = localStorage.getItem("ccs_model_" + p) || PROVIDERS[p].model;
+    let res;
+    if (p === "gemini") {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: messages.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+          // extra room because Gemini "thinking" tokens count toward the limit
+          generationConfig: { maxOutputTokens: maxTokens + 1500 }
+        })
+      });
+    } else {
+      res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": key,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true"
+        },
+        body: JSON.stringify({ model, max_tokens: maxTokens, system, messages })
+      });
+    }
     if (!res.ok) {
       const t = await res.text();
       throw new Error(res.status + " " + t.slice(0, 200));
     }
     const data = await res.json();
+    if (p === "gemini") {
+      const parts = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+      if (!parts) throw new Error("Empty response from Gemini (blocked or no text).");
+      return parts.map(x => x.text || "").join("").trim();
+    }
     return data.content.map(c => c.text || "").join("").trim();
   }
 
@@ -231,7 +267,7 @@ Rules:
     const system = `You are an English coach for Spanish-speaking call center trainees (target level ${state.level}). Evaluate ONLY the AGENT lines. Reply with JSON only, no markdown fences, in this shape:
 {"score":0-100,"level":"A2|B1|B2|C1","summary":"2 sentences in simple English","strengths":["..."],"corrections":[{"said":"...","better":"...","why":"short reason"}],"phrases":["useful call center phrase"]}
 Give at most 5 corrections (most important first) and 5 phrases. Note: the text may come from speech recognition, so ignore punctuation and capitalization.`;
-    const raw = await askClaude(system, [{ role: "user", content: `Scenario: ${state.sc.title}\n\n${convo}` }], 1200);
+    const raw = await askAI(system, [{ role: "user", content: `Scenario: ${state.sc.title}\n\n${convo}` }], 1200);
     const j = JSON.parse(raw.replace(/^```json|```$/g, "").trim());
     const li = a => (a || []).map(x => `<li>${esc(x)}</li>`).join("");
     const corr = (j.corrections || []).map(c =>

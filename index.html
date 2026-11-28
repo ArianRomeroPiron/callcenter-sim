@@ -37,13 +37,19 @@
     </label>
 
     <div id="aiBox" class="hidden">
-      <label>Anthropic API key
-        <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
+      <label>AI provider
+        <select id="provider">
+          <option value="gemini">Google Gemini (free key available)</option>
+          <option value="anthropic">Anthropic Claude</option>
+        </select>
+      </label>
+      <label><span id="keyLabel">API key</span>
+        <input type="password" id="apiKey" placeholder="Paste your API key" autocomplete="off">
       </label>
       <label>Model
-        <input type="text" id="model" value="claude-haiku-5-5">
+        <input type="text" id="model">
       </label>
-      <small>The key is saved only in this browser (localStorage) and sent only to api.anthropic.com. Never publish it in the code.</small>
+      <small id="keyHelp"></small>
     </div>
 
     <label>Your name (as agent)
