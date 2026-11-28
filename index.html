@@ -69,7 +69,7 @@
     <div id="chat" aria-live="polite"></div>
 
     <div class="inputRow">
-      <button id="micBtn" title="Speak (click to start/stop)">🎤</button>
+      <button id="micBtn" title="Speak">🎤</button>
       <input type="text" id="msgInput" placeholder="Type or press the mic and speak..." autocomplete="off">
       <button id="sendBtn" class="primary">Send</button>
     </div>
@@ -77,6 +77,13 @@
       <button id="holdBtn">⏸ Place on hold</button>
       <button id="repeatBtn">🔁 Repeat that</button>
       <label class="inline"><input type="checkbox" id="voiceOn" checked> Customer voice</label>
+      <label class="inline">🎤
+        <select id="micMode">
+          <option value="wa">WhatsApp style (hold, or tap-tap)</option>
+          <option value="click">Click to start / click to send</option>
+          <option value="hold">Hold to talk</option>
+        </select>
+      </label>
       <button id="endBtn" class="danger">End call</button>
     </div>
     <small id="status"></small>

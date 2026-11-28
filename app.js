@@ -41,7 +41,6 @@
   $("againBtn").onclick = () => { show("setup"); };
   $("holdBtn").onclick = () => sendAgent("May I place you on a brief hold while I check that for you?");
   $("repeatBtn").onclick = () => { if (state && state.lastCustomer) speak(state.lastCustomer); };
-  $("micBtn").onclick = toggleMic;
 
   function show(id) {
     ["setup", "call", "results"].forEach(s => $(s).classList.toggle("hidden", s !== id));
@@ -76,25 +75,79 @@
   }
 
   // ---------- microphone ----------
-  function toggleMic() {
+  // Modes: "wa" (WhatsApp style: hold, or tap to lock + tap to send),
+  //        "click" (click to start, click to stop), "hold" (hold to talk)
+  let micWanted = false, micLocked = false, micDownAt = 0;
+  $("micMode").value = localStorage.getItem("ccs_micmode") || "wa";
+  $("micMode").addEventListener("change", () => {
+    localStorage.setItem("ccs_micmode", $("micMode").value);
+    if (recording) stopMic();
+  });
+
+  function startMic() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { setStatus("Voice input is not supported in this browser. Use Chrome or Edge, or type."); return; }
-    if (recording) { recog.stop(); return; }
+    if (recording || micWanted) return;
+    micWanted = true;
     speechSynthesis.cancel();
+    $("msgInput").value = "";
     recog = new SR();
     recog.lang = "en-US";
+    recog.continuous = true;      // do not cut on pauses
     recog.interimResults = true;
-    recog.onstart = () => { recording = true; $("micBtn").classList.add("recording"); setStatus("Listening..."); };
+    recog.onstart = () => {
+      if (!micWanted) { recog.stop(); return; } // released before it started
+      recording = true;
+      $("micBtn").classList.add("recording");
+      setStatus(micLocked ? "Recording... tap 🎤 again to send" : "Listening...");
+    };
     recog.onresult = e => {
       let t = "";
-      for (const r of e.results) t += r[0].transcript;
-      $("msgInput").value = t;
-      if (e.results[e.results.length - 1].isFinal) { recog.stop(); sendAgent(t); }
+      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + " ";
+      $("msgInput").value = t.trim();
     };
-    recog.onerror = e => setStatus("Mic error: " + e.error);
-    recog.onend = () => { recording = false; $("micBtn").classList.remove("recording"); if ($("status").textContent === "Listening...") setStatus(""); };
-    recog.start();
+    recog.onerror = e => { if (e.error !== "no-speech" && e.error !== "aborted") setStatus("Mic error: " + e.error); };
+    recog.onend = () => {
+      recording = false; micWanted = false; micLocked = false;
+      $("micBtn").classList.remove("recording");
+      const t = $("msgInput").value.trim();
+      if (!/error/i.test($("status").textContent)) setStatus("");
+      if (t) sendAgent(t);
+    };
+    try { recog.start(); } catch (err) { micWanted = false; setStatus("Mic error: " + err.message); }
   }
+
+  function stopMic() {
+    micWanted = false;
+    micLocked = false;
+    if (recog) { try { recog.stop(); } catch (_) {} }
+  }
+
+  const mb = $("micBtn");
+  mb.addEventListener("contextmenu", e => e.preventDefault());
+  mb.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    try { mb.setPointerCapture(e.pointerId); } catch (_) {}
+    const mode = $("micMode").value;
+    if (mode === "click") { micWanted ? stopMic() : startMic(); return; }
+    if (mode === "wa" && micWanted && micLocked) { stopMic(); mb.dataset.skipUp = "1"; return; } // tap to send
+    micDownAt = Date.now();
+    startMic();
+  });
+  mb.addEventListener("pointerup", () => {
+    const mode = $("micMode").value;
+    if (mode === "click") return;
+    if (mb.dataset.skipUp) { delete mb.dataset.skipUp; return; }
+    if (mode === "hold") { stopMic(); return; }
+    // WhatsApp style: quick tap locks the recording, long press sends on release
+    if (Date.now() - micDownAt < 350) {
+      micLocked = true;
+      setStatus("Recording... tap 🎤 again to send");
+    } else {
+      stopMic();
+    }
+  });
+  mb.addEventListener("pointercancel", () => { if ($("micMode").value !== "click" && !micLocked) stopMic(); });
 
   // ---------- call flow ----------
   async function startCall() {

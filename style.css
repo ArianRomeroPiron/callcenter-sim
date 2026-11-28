@@ -39,3 +39,5 @@ button.recording { background: #dc2626; animation: pulse 1s infinite; }
 .corr { background: #0f172a; border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
 .corr .bad { color: #f87171; text-decoration: line-through; }
 .corr .good { color: #4ade80; }
+#micBtn { touch-action: none; user-select: none; -webkit-user-select: none; min-width: 48px; }
+.row select { width: auto; margin: 0; padding: 6px; font-size: .9rem; }
